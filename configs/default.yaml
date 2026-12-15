@@ -1,0 +1,64 @@
+# Every number that defines the experiment lives here.  Scripts read this file
+# and record a copy of it next to their outputs.
+seed: 0
+artifacts_dir: artifacts          # large intermediate outputs (gitignored)
+release_dir: data/release         # labels, splits, manifests that are released
+results_dir: results              # result tables (JSON)
+
+facts:
+  hf_repo: google/FACTS-grounding-public
+  file: examples.csv
+  n_prompts: 300
+  # keep prompts whose context fits every judge's window with room for the
+  # rubric, few-shot demos and response (whitespace words, applied before sampling)
+  max_context_words: 6000
+
+generators:            # the 4 open models whose responses are judged
+  - google/gemma-3-12b-it
+  - meta-llama/Llama-3.1-8B-Instruct
+  - Qwen/Qwen2.5-7B-Instruct
+  - mistralai/Mistral-7B-Instruct-v0.3
+generation:
+  max_new_tokens: 1024
+  do_sample: false
+
+judges:                # ensemble members; `family` is used for diversity-by-family
+  - {name: gemma3-4b,  model: google/gemma-3-4b-it,              family: gemma}
+  - {name: gemma3-12b, model: google/gemma-3-12b-it,             family: gemma}
+  - {name: llama31-8b, model: meta-llama/Llama-3.1-8B-Instruct,  family: llama}
+  - {name: qwen25-7b,  model: Qwen/Qwen2.5-7B-Instruct,          family: qwen}
+  - {name: qwen25-14b, model: Qwen/Qwen2.5-14B-Instruct,         family: qwen}
+
+judging:
+  n_draws: 8                       # draws of D = (rubric paraphrase, few-shot set)
+  n_shots: 2
+  share_draws_across_judges: true  # one D per draw, seen by every judge (as in Wood et al.)
+  dtype: bfloat16
+
+split:
+  dev_frac: 0.5                    # of prompts; prompt-disjoint
+
+panel:
+  k: 3
+  criterion: bvd                   # bvd (diversity-aware) | agreement
+  n_boot: 10000
+
+probe:
+  model: google/gemma-3-4b-it
+  candidate_layers: [6, 10, 14, 18, 22, 26, 30]   # chosen on dev only
+  seeds: [0, 1, 2, 3, 4]
+  val_frac: 0.1                    # dev prompts held out for early stopping
+  lr: 1.0e-3
+  weight_decay: 1.0e-2
+  batch_size: 256
+  max_epochs: 200
+  patience: 10
+  n_human_test_sentences: 800
+  retention: 0.90                  # gating threshold = this quantile of dev probe scores
+
+ragtruth:
+  response_url: https://raw.githubusercontent.com/ParticleMedia/RAGTruth/main/dataset/response.jsonl
+  source_url: https://raw.githubusercontent.com/ParticleMedia/RAGTruth/main/dataset/source_info.jsonl
+  split: test
+  n_responses: 1000
+  keep_quality: [good]
